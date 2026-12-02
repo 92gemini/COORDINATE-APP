@@ -1,5 +1,6 @@
 package it.gemini.coordinate;
 
+import android.app.ActionBar;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ContentResolver;
@@ -24,6 +25,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -33,6 +35,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 
 /**
  * Coordinate GPS: mostra la web app delle coordinate e copia i file GPX
@@ -56,6 +59,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        ActionBar bar = getActionBar();
+        if (bar != null) bar.hide();
         prefs = getSharedPreferences("gps", MODE_PRIVATE);
         injectJs = readAsset("inject.js");
 
@@ -444,6 +449,51 @@ public class MainActivity extends Activity {
                 toast("Salvato in Download/Coordinate/" + name);
             } catch (Exception e) {
                 toast("Salvataggio non riuscito: " + e.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public void shareFiles(String json) {
+            try {
+                JSONArray arr = new JSONArray(json);
+                File dir = FilesProvider.dir(MainActivity.this);
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) f.delete();
+                final ArrayList<Uri> uris = new ArrayList<>();
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    String name = new File(o.getString("name")).getName();
+                    try (OutputStream os = new FileOutputStream(new File(dir, name))) {
+                        os.write(o.getString("text").getBytes(StandardCharsets.UTF_8));
+                    }
+                    uris.add(Uri.parse("content://" + FilesProvider.AUTHORITY + "/" + Uri.encode(name)));
+                }
+                if (uris.isEmpty()) return;
+                onUi(new Runnable() {
+                    @Override
+                    public void run() {
+                        Intent send;
+                        if (uris.size() == 1) {
+                            send = new Intent(Intent.ACTION_SEND);
+                            send.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+                        } else {
+                            send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                            send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                        }
+                        send.setType("*/*");
+                        ClipData clip = ClipData.newRawUri("coordinate", uris.get(0));
+                        for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
+                        send.setClipData(clip);
+                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        try {
+                            startActivity(Intent.createChooser(send, "Condividi coordinate"));
+                        } catch (Exception e) {
+                            toast("Nessuna app per condividere");
+                        }
+                    }
+                });
+            } catch (Exception e) {
+                toast("Condivisione non riuscita: " + e.getMessage());
             }
         }
 
