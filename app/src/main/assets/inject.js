@@ -5,23 +5,39 @@
   var A = window.AndroidGPS;
 
   // i pulsanti "⬇ GPX / KML" della pagina creano un link blob: lo intercetto e passo il file all'app
+  var shareBuf = null;
   var origClick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () {
     if (this.download && this.href && this.href.indexOf('blob:') === 0) {
-      var name = this.download, toGps = window.__toGps;
+      var name = this.download, toGps = window.__toGps, buf = shareBuf;
       window.__toGps = false;
       fetch(this.href).then(function (r) { return r.text(); }).then(function (t) {
-        if (toGps) A.sendToGps(name, t); else A.saveFile(name, t);
+        if (buf) {
+          buf.push({ name: name, text: t });
+          if (buf.length === 2) A.shareFiles(JSON.stringify(buf));
+        } else if (toGps) A.sendToGps(name, t);
+        else A.saveFile(name, t);
       });
       return;
     }
     return origClick.call(this);
   };
 
-  // "Condividi" del browser non funziona dentro l'app
+  // "Condividi": GPX + KML a WhatsApp, Telegram, ecc.
   var sh = document.getElementById('share');
-  if (sh) sh.style.setProperty('display', 'none', 'important');
-  document.querySelectorAll('#outCard .hint').forEach(function (h) { if (h.textContent.indexOf('Condividi') >= 0) h.textContent = 'I file scaricati finiscono in Download/Coordinate sul telefono.'; });
+  if (sh) {
+    sh.classList.remove('hide');
+    sh.style.removeProperty('display');
+    sh.onclick = function () {
+      shareBuf = [];
+      document.getElementById('dlGpx').click();
+      document.getElementById('dlKml').click();
+      var b = shareBuf;
+      shareBuf = null;
+      if (!b) return;
+    };
+  }
+  document.querySelectorAll('#outCard .hint').forEach(function (h) { if (h.textContent.indexOf('Condividi') >= 0) h.textContent = '⬇ salva in Download/Coordinate · 📤 Condividi manda GPX e KML a WhatsApp, Telegram…'; });
 
   var out = document.getElementById('outCard');
   if (!out) return;
