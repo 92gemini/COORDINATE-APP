@@ -8,7 +8,13 @@
         android:label="Coordinate GPS"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+
+        <provider
+            android:name=".FilesProvider"
+            android:authorities="it.gemini.coordinate.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <activity
             android:name=".MainActivity"
